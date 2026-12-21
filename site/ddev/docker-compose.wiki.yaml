@@ -1,0 +1,79 @@
+# The wiki, as services of the DDEV project, written by the build script into .ddev/docker-compose.wiki.yaml with
+# the releases in place of @APP_IMAGE@, @DB_IMAGE@ and @REDIS_IMAGE@ and the memory cap in place of @MEMORY_LIMIT@.
+#
+#   wiki      the app, from its official image (port 3000): the community edition, no licence key, telemetry off.
+#             The web container's nginx sends the project's address to it.
+#   postgres  its database; redis its queue and cache.
+#
+# The passwords and the app's secret are in .ddev/.env.wiki, a file only its owner reads, written by the build script
+# (never on a command line). Each service is capped at @MEMORY_LIMIT@.
+services:
+  postgres:
+    image: @DB_IMAGE@
+    container_name: ddev-${DDEV_SITENAME}-postgres
+    restart: "no"
+    env_file:
+      - .env.wiki
+    mem_limit: @MEMORY_LIMIT@
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+    volumes:
+      - wiki-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docmost -d docmost"]
+      interval: 3s
+      retries: 40
+      timeout: 3s
+  redis:
+    image: @REDIS_IMAGE@
+    container_name: ddev-${DDEV_SITENAME}-redis
+    restart: "no"
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    mem_limit: @MEMORY_LIMIT@
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+    volumes:
+      - wiki-redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 3s
+      retries: 40
+      timeout: 3s
+  wiki:
+    image: @APP_IMAGE@
+    container_name: ddev-${DDEV_SITENAME}-wiki
+    restart: "no"
+    env_file:
+      - .env.wiki
+    environment:
+      APP_URL: https://${DDEV_SITENAME}.ddev.site
+      PORT: "3000"
+      REDIS_URL: redis://redis:6379
+      STORAGE_DRIVER: local
+      DISABLE_TELEMETRY: "true"
+      DISABLE_LINK_PREVIEWS: "true"
+      MAIL_DRIVER: smtp
+      SMTP_HOST: 127.0.0.1
+      SMTP_PORT: "2525"
+      MAIL_FROM_ADDRESS: wiki@example.com
+      MAIL_FROM_NAME: Wiki
+      NODE_OPTIONS: --max-old-space-size=640
+    expose:
+      - "3000"
+    mem_limit: @MEMORY_LIMIT@
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+    volumes:
+      - wiki-storage:/app/data/storage
+volumes:
+  wiki-db:
+  wiki-redis:
+  wiki-storage:

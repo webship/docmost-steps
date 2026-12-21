@@ -1,0 +1,7 @@
+{
+  "css": {
+    "account menu": "header [aria-haspopup=\"menu\"]",
+    "notice": ".mantine-Notification-root",
+    "comment": "[data-comment-id]"
+  }
+}
